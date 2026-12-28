@@ -22,6 +22,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Download production model before running tests
+      - name: Download production model release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download model-v1.0.0 \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern "ticketrouter-model-v1.zip" \
+            --dir release
+
+      - name: Extract production model
+        run: |
+          unzip -o release/ticketrouter-model-v1.zip -d .
+          test -f models/config.json
+          test -f models/model.pt
+          test -f models/featurizer.json
+          echo "Production model files verified."
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -73,7 +91,6 @@ jobs:
       - name: Build frontend
         run: npm run build
 
-  
   docker-build-push:
     name: Build and publish Docker image
     runs-on: ubuntu-latest
@@ -97,9 +114,7 @@ jobs:
 
       - name: Extract production model
         run: |
-          mkdir -p models
-          unzip -o release/ticketrouter-model-v1.zip -d models
-
+          unzip -o release/ticketrouter-model-v1.zip -d .
           test -f models/config.json
           test -f models/model.pt
           test -f models/featurizer.json
@@ -122,4 +137,3 @@ jobs:
           tags: |
             ghcr.io/${{ github.repository }}:latest
             ghcr.io/${{ github.repository }}:${{ github.sha }}
-
