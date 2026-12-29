@@ -63,8 +63,6 @@ def fetch_production_tickets():
 def run_monitoring():
     os.makedirs(REPORT_DIR, exist_ok=True)
 
-    # Load the privacy-safe baseline artifact.
-    # This file is committed to GitHub and requires no DVC access.
     reference = pd.read_csv(REFERENCE_PATH)
 
     required_columns = {"text_length", "word_count", "queue"}
@@ -82,11 +80,22 @@ def run_monitoring():
 
     current = build_monitoring_features(production_raw)
 
+    # Monitor numerical columns even when production has one queue.
+    monitor_columns = ["text_length", "word_count"]
+
+    queue_monitoring_skipped = (
+        reference["queue"].nunique() < 2
+        or current["queue"].nunique() < 2
+    )
+
+    if not queue_monitoring_skipped:
+        monitor_columns.append("queue")
+
     report = Report([DataDriftPreset()])
 
     snapshot = report.run(
-        current_data=current,
-        reference_data=reference
+        current_data=current[monitor_columns],
+        reference_data=reference[monitor_columns]
     )
 
     report_data = snapshot.dict()
@@ -124,6 +133,7 @@ def run_monitoring():
         "total_columns": len(features),
         "drifted_columns": drifted_count,
         "drift_share": drift_share,
+        "queue_monitoring_skipped": queue_monitoring_skipped,
         "features": features
     }
 
